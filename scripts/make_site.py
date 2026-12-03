@@ -449,12 +449,15 @@ def tile(label, value, sub=""):
             f'<div class="value">{html.escape(value)}</div>{sub_html}</div>')
 
 
+VERSION = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%d%H%M")  # new image URLs after every build
+
+
 def figure(name, alt, caption):
     return f"""
     <figure class="card">
       <picture>
-        <source srcset="{name}-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="{name}-light.png" alt="{html.escape(alt)}" loading="lazy">
+        <source srcset="{name}-dark.png?v={VERSION}" media="(prefers-color-scheme: dark)">
+        <img src="{name}-light.png?v={VERSION}" alt="{html.escape(alt)}" loading="lazy">
       </picture>
       <figcaption>{html.escape(caption)}</figcaption>
     </figure>"""

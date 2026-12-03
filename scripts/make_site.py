@@ -34,10 +34,12 @@ SEASON_MONTHS = [10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 THEMES = {
     "light": dict(surface="#ffffff", ink="#191919", ink2="#666666", grid="#e7e7e7", axis="#c2c2c2",
                   blue="#257de0", orange="#f47230", red="#ec4647", band1="#f0f0f0", band2="#dedede",
-                  past="#d4d4d4", prev="#666666"),
+                  past="#d4d4d4", prev="#666666",
+                  years=["#f9c9a5", "#f47230", "#b8400c", "#5e1f05"]),
     "dark": dict(surface="#191919", ink="#efefef", ink2="#9c9c9c", grid="#303030", axis="#474747",
                  blue="#338ced", orange="#e76624", red="#eb6263", band1="#2b2b2b", band2="#3a3a3a",
-                 past="#3f3f3f", prev="#9c9c9c"),
+                 past="#3f3f3f", prev="#9c9c9c",
+                 years=["#5a2a12", "#a8481a", "#e76624", "#ffc49c"]),
 }
 
 plt.rcParams.update({
@@ -173,8 +175,33 @@ class Context:
 # Figures
 # --------------------------------------------------------------------------
 
+def year_colors(n: int, t) -> list:
+    """Ordinal ramp for earlier balance years: older = closer to the surface, recent = stronger."""
+    from matplotlib.colors import LinearSegmentedColormap
+    ramp = LinearSegmentedColormap.from_list("years", t["years"])
+    return [ramp(k / max(n - 1, 1)) for k in range(n)]
+
+
+def spread(ys, gap):
+    """Label positions at least `gap` apart, as close as possible to the line ends."""
+    order = np.argsort(ys)
+    pos = np.array(ys, float)[order]
+    for _ in range(50):
+        moved = False
+        for k in range(1, len(pos)):
+            if pos[k] - pos[k - 1] < gap:
+                mid = (pos[k] + pos[k - 1]) / 2
+                pos[k - 1], pos[k] = mid - gap / 2, mid + gap / 2
+                moved = True
+        if not moved:
+            break
+    out = np.empty_like(pos)
+    out[order] = pos
+    return out
+
+
 def fig_cumulative(c: Context, t):
-    fig = plt.figure(figsize=(10, 4.8))
+    fig = plt.figure(figsize=(10, 5.4))
     ax = fig.add_axes([0.065, 0.08, 0.80, plot_top(fig) - 0.08])
     style_axes(ax, t)
     w = c.wide.reindex(range(0, 366))
@@ -182,35 +209,46 @@ def fig_cumulative(c: Context, t):
     past = w[c.past]
     mu, sd = past.mean(axis=1), past.std(axis=1, ddof=1)
     x = w.index.values
+    cols = year_colors(len(c.past), t)
     ax.fill_between(x, mu - sd, mu + sd, color=t["band1"], lw=0)
     ax.axhline(0, color=t["axis"], lw=0.8)
-    for s in c.past[:-1]:
-        ax.plot(x, w[s], color=t["past"], lw=0.9)
-    ax.plot(x, w[c.prev], color=t["prev"], lw=1.1)
-    ax.plot(x, mu, color=t["ink"], lw=1.6, ls=(0, (4, 2)))
+    for s, col in zip(c.past, cols):
+        ax.plot(x, w[s], color=col, lw=1.1)
+    ax.plot(x, mu, color=t["ink"], lw=1.8, ls=(0, (4, 2)))
     cur = w[c.season].loc[: c.day]
-    ax.plot(cur.index, cur, color=t["blue"], lw=2.4)
+    ax.plot(cur.index, cur, color=t["blue"], lw=2.6)
     if c.day:
-        end_label(ax, t, c.day, cur.iloc[-1], mwe(cur.iloc[-1], 3)[:-7], t["blue"])
-    end_label(ax, t, 365, w[c.prev].loc[365], f"{b.short(c.prev)}: {num(w[c.prev].loc[365], 2, sign=True)}",
-              t["prev"])
-    end_label(ax, t, 365, mu.loc[365], f"mean: {num(mu.loc[365], 2, sign=True)}", t["ink"])
-    season_axis(ax, t)
+        end_label(ax, t, c.day, cur.iloc[-1], num(cur.iloc[-1], 3, sign=True), t["blue"])
+
     lo = min(past.min().min(), (mu - sd).min())
     hi = max(past.max().max(), (mu + sd).max(), cur.max() if len(cur) else 0)
     ax.set_ylim(np.floor(lo * 2) / 2 - 0.1, np.ceil(hi * 4) / 4 + 0.05)
+    # direct labels for every year at the right edge, pushed apart where lines end close together
+    ends = [w[s].dropna().iloc[-1] for s in c.past] + [mu.loc[365]]
+    names = [f"{b.short(s)}  {num(v, 2, sign=True)}" for s, v in zip(c.past, ends)] + \
+            [f"mean  {num(mu.loc[365], 2, sign=True)}"]
+    colors = cols + [t["ink"]]
+    y0, y1 = ax.get_ylim()
+    gap = (y1 - y0) * 0.145 / (ax.get_position().height * fig.get_figheight())
+    for v, ly, name, col in zip(ends, spread(ends, gap), names, colors):
+        ax.plot([365], [v], "o", ms=4.5, color=col, mec=t["surface"], mew=1.2, zorder=5, clip_on=False)
+        ax.annotate(name, (365, v), xytext=(381, ly), textcoords="data", va="center", fontsize=8,
+                    color=t["ink"] if name.startswith("mean") else t["ink2"], annotation_clip=False,
+                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, shrinkA=3, shrinkB=0))
+    season_axis(ax, t)
     ax.yaxis.set_major_formatter(lambda v, _: num(v, 1, sign=v != 0))
     ax.set_ylabel("m w.e.")
     legend(ax, t, [
-        Line2D([], [], color=t["blue"], lw=2.4, label=f"{c.season} (to {date_en(c.through, False)})"
+        Line2D([], [], color=t["blue"], lw=2.6, label=f"{c.season} (to {date_en(c.through, False)})"
                if c.through else c.season),
-        Line2D([], [], color=t["prev"], lw=1.1, label=c.prev),
-        Line2D([], [], color=t["past"], lw=1.2, label=f"{c.past[0]} – {c.past[-2]}"),
-        Line2D([], [], color=t["ink"], lw=1.6, ls=(0, (4, 2)), label=f"Mean {c.ref}"),
+        Line2D([], [], color=cols[0], lw=1.6, label=f"{c.past[0]} (oldest)"),
+        Line2D([], [], color=cols[-1], lw=1.6, label=f"{c.past[-1]} (most recent)"),
+        Line2D([], [], color=t["ink"], lw=1.8, ls=(0, (4, 2)), label=f"Mean {c.ref}"),
         Patch(color=t["band1"], label="± 1 standard deviation"),
     ], loc="lower left", ncol=2)
     header(fig, t, f"Cumulative glacier-wide mass balance, {c.season}",
-           "Modelled surface mass balance since 1 October, compared with every balance year since 2015")
+           "Modelled surface mass balance since 1 October for every balance year since 2015; "
+           "older years faint, recent years strong")
     return fig
 
 
@@ -554,7 +592,7 @@ def build(out: Path):
 
   <h2>Figures</h2>
   {figure("cumulative", f"Cumulative glacier-wide mass balance {c.season} against every balance year since 2015.",
-          f"Blue: {c.season}. Dark grey: {c.prev}; light grey: earlier balance years. "
+          f"Blue: {c.season}. Earlier balance years in orange, from faint (oldest) to strong (most recent), labelled at the right. "
           f"Dashed line and band: mean and ± 1 standard deviation over {c.ref}.")}
   {figure("profile", "Mass balance per elevation band: this season so far and measured complete years.",
           f"Left: modelled balance per band from 1 October to {date_en(c.through, False) if c.through else 'now'}, "

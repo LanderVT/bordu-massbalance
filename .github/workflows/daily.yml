@@ -2,7 +2,9 @@ name: Daily update
 
 on:
   schedule:
-    - cron: "40 5 * * *"   # every day, ~06:40 (winter) / 07:40 (summer) Belgian time
+    # GitHub sometimes starts scheduled runs (much) later or skips one: four chances a day.
+    # An extra run only adds observations that are not there yet.
+    - cron: "40 5,9,14,20 * * *"
   workflow_dispatch:         # start by hand from the Actions tab
   push:
     branches: [main]

@@ -332,19 +332,33 @@ def fig_annual(c: Context, t):
     legend(ax1, t, [Patch(color=t["blue"], label="Measured"), Patch(color=t["orange"], label="Modelled")],
            loc="lower left", ncol=2)
 
-    cm = np.concatenate([[0], g["measured"].cumsum()])
-    cmod = np.concatenate([[0], g["modelled"].cumsum()])
-    xe = np.arange(len(g) + 1)
-    ax2.plot(xe, cm, color=t["blue"], lw=2.2)
-    ax2.plot(xe, cmod, color=t["orange"], lw=2.2)
-    end_label(ax2, t, xe[-1], cm[-1], num(cm[-1], 1, sign=True), t["blue"], dy=6 if cm[-1] > cmod[-1] else -6)
-    end_label(ax2, t, xe[-1], cmod[-1], num(cmod[-1], 1, sign=True), t["orange"],
-              dy=-6 if cm[-1] > cmod[-1] else 6)
-    years = [s[:4] for s in g.index] + [g.index[-1][5:]]
-    ax2.set_xticks(xe[::2])
-    ax2.set_xticklabels(years[::2], fontsize=8)
-    ax2.set_xlim(-0.3, xe[-1] + 0.3)
-    ax2.set_title(f"Cumulative since 1 Oct {g.index[0][:4]}", pad=10)
+    # modelled from the first year; a left-out year (2007-2008) is a gap that adds nothing.
+    # Measured starts where the measurements start, at the modelled value of that moment.
+    cum, xs, ys, start_meas = 0.0, [], [], None
+    for s_, r in ga.iterrows():
+        y0, y1 = int(s_[:4]), int(s_[5:])
+        if xs and xs[-1] != y0:
+            xs.append(np.nan); ys.append(np.nan)
+        if start_meas is None and not np.isnan(r.measured):
+            start_meas = (y0, cum)
+        xs += [y0, y1]; ys += [cum, cum + r.modelled]
+        cum += r.modelled
+    ax2.plot(xs, ys, color=t["orange"], lw=2.2)
+    xm = [start_meas[0]] + [int(s_[5:]) for s_ in g.index]
+    cm = start_meas[1] + np.concatenate([[0], g["measured"].cumsum()])
+    ax2.plot(xm, cm, color=t["blue"], lw=2.2)
+    ax2.axvline(start_meas[0], color=t["axis"], lw=0.8, ls=":")
+    end_label(ax2, t, xm[-1], cm[-1], num(cm[-1], 1, sign=True), t["blue"], dy=6 if cm[-1] > cum else -6)
+    end_label(ax2, t, xs[-1], cum, num(cum, 1, sign=True), t["orange"], dy=-6 if cm[-1] > cum else 6)
+    first = int(ga.index[0][:4])
+    ax2.set_xticks(range(first, xs[-1] + 1, 4))
+    ax2.tick_params(axis="x", labelsize=8)
+    ax2.set_xlim(first - 0.3, xs[-1] + 0.3)
+    gaps = [x for x in b.UNCERTAIN if first < int(x[:4]) < xs[-1]]
+    ax2.set_title(f"Cumulative since 1 Oct {first}", pad=10)
+    if gaps:
+        ax2.annotate(f"{', '.join(b.short(x) for x in gaps)} left out", (0.98, 0.98), xycoords="axes fraction",
+                     ha="right", va="top", fontsize=8, color=t["ink2"])
     legend(ax2, t, [Line2D([], [], color=t["blue"], lw=2.2, label="Measured"),
                     Line2D([], [], color=t["orange"], lw=2.2, label="Modelled")], loc="lower left")
     for ax in (ax1, ax2):

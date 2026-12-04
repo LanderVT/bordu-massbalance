@@ -5,7 +5,7 @@ modelled with weather observations from Tian Shan station and published with Git
 
 ## How it works
 
-Every morning [`.github/workflows/daily.yml`](.github/workflows/daily.yml):
+Every 3 hours [`.github/workflows/daily.yml`](.github/workflows/daily.yml):
 
 1. `scripts/update_meteo.py` downloads the latest 3-hourly observations of Tian Shan station
    (WMO 36982) from rp5.ru and appends them to [`data/meteo_3h.csv`](data/meteo_3h.csv).

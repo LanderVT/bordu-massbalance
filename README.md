@@ -20,12 +20,12 @@ The model is a Python version of the MATLAB model `calc_massbal.m` with the sett
 
 | file | content |
 |---|---|
-| `data/meteo_3h.csv` | 3-hourly temperature (°C) and precipitation (mm), local station time, since 1 Oct 2015 |
+| `data/meteo_3h.csv` | 3-hourly temperature (°C) and precipitation (mm), local station time, since 1 Oct 2006 (2007-08 is left out of the model: two summer gaps of 19 and 26 days) |
 | `data/insolation.csv` | 3-hourly top-of-atmosphere insolation (W m⁻²) per reference year |
 | `data/area.csv` | area (km²) of each elevation band per balance year; new years use the last row |
 | `data/measured.csv` | measured annual mass balance (m w.e.) per band and glacier-wide |
 
-Rules for the rp5 data: empty RRR and "trace" count as 0, a repeated 12-hourly RRR at
+Rules for the rp5 data: RRR above 50 mm per 12 h is an error code and becomes 0, empty RRR and "trace" count as 0, a repeated 12-hourly RRR at
 00:00/12:00 is set to 0, and a missing 3-hour block gets interpolated temperature and RRR 0.
 
 ## Maintenance

@@ -43,6 +43,9 @@ SEASONS = {
     "2023-2024": ("1516", "all", True),  "2024-2025": ("1617", "all", True),
     "2025-2026": ("1718", "all", False), "2026-2027": ("1718", "all", False),
 }
+# seasons before 2015-2016 come from rp5 (added 2026-12-04); 2007-2008 misses 19 days in May
+# and 26 days in July 2008 (temperature interpolated, no precipitation) and is left out
+UNCERTAIN = {"2007-2008": "19 days in May and 26 days in July 2008 without observations"}
 FIXED_PREC_TOTAL = {"2026-2027": PREC_TOTAL_RUNNING}
 
 
@@ -114,7 +117,7 @@ def run():
     met, insol, area, measured = load_inputs()
     elev = [int(e) for e in area.columns]
     glacier, bands, snow, annual, meteo = [], [], [], [], []
-    seasons = sorted(met["season"].unique())
+    seasons = [x for x in sorted(met["season"].unique()) if x not in UNCERTAIN]
     for name in seasons:
         m = met[met["season"] == name]
         temp, prec = m["temp"].to_numpy(float), m["precip"].to_numpy(float)
@@ -122,7 +125,8 @@ def run():
         complete = n >= season_days(name) * STEPS_PER_DAY
         col, init, correct = settings(name)
         prec_total = FIXED_PREC_TOTAL.get(name, None if complete else PREC_TOTAL_RUNNING)
-        a = area.loc[name] if name in area.index else area.iloc[-1]
+        a = (area.loc[name] if name in area.index
+             else area.iloc[0] if name < area.index[0] else area.iloc[-1])
         q = insol[col].to_numpy(float)
         mbs, dss = [], []
         for e in elev:

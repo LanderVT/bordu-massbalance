@@ -201,8 +201,8 @@ def spread(ys, gap):
 
 
 def fig_cumulative(c: Context, t):
-    fig = plt.figure(figsize=(10, 5.4))
-    ax = fig.add_axes([0.065, 0.08, 0.80, plot_top(fig) - 0.08])
+    fig = plt.figure(figsize=(10, 6.4))
+    ax = fig.add_axes([0.065, 0.07, 0.80, plot_top(fig) - 0.07])
     style_axes(ax, t)
     w = c.wide.reindex(range(0, 366))
     w.loc[0] = 0.0                                    # every season starts at 0 on 1 October
@@ -225,7 +225,7 @@ def fig_cumulative(c: Context, t):
     ax.set_ylim(np.floor(lo * 2) / 2 - 0.1, np.ceil(hi * 4) / 4 + 0.05)
     # direct labels for every year at the right edge, pushed apart where lines end close together
     ends = [w[s].dropna().iloc[-1] for s in c.past] + [mu.loc[365]]
-    names = [f"{b.short(s)}  {num(v, 2, sign=True)}" for s, v in zip(c.past, ends)] + \
+    names = [f"{b.short(s)}{'*' if s in b.UNCERTAIN else ''}  {num(v, 2, sign=True)}" for s, v in zip(c.past, ends)] + \
             [f"mean  {num(mu.loc[365], 2, sign=True)}"]
     colors = cols + [t["ink"]]
     y0, y1 = ax.get_ylim()
@@ -247,7 +247,7 @@ def fig_cumulative(c: Context, t):
         Patch(color=t["band1"], label="± 1 standard deviation"),
     ], loc="lower left", ncol=2)
     header(fig, t, f"Cumulative glacier-wide mass balance, {c.season}",
-           "Modelled surface mass balance since 1 October for every balance year since 2015; "
+           "Modelled surface mass balance since 1 October for every balance year since 2006 (measured from 2015); "
            "older years faint, recent years strong")
     return fig
 
@@ -305,18 +305,29 @@ def fig_profile(c: Context, t):
 
 
 def fig_annual(c: Context, t):
-    g = c.annual[c.annual["band"] == "glacier"].set_index("season").dropna(subset=["measured"])
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4.4), gridspec_kw={"width_ratios": [1.35, 1]})
+    ga = c.annual[c.annual["band"] == "glacier"].set_index("season")
+    g = ga.dropna(subset=["measured"])
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4.4), gridspec_kw={"width_ratios": [1.6, 1]})
     fig.subplots_adjust(left=0.065, right=0.95, bottom=0.10, top=plot_top(fig, 0.30), wspace=0.18)
     for ax in (ax1, ax2):
         style_axes(ax, t)
         ax.axhline(0, color=t["axis"], lw=0.8)
-    x = np.arange(len(g))
+    x = np.arange(len(ga))
     wd = 0.38
+    n_old = int(ga["measured"].isna().sum())
+    if n_old:                                       # years before the measurements
+        ax1.axvspan(-0.6, n_old - 0.5, color=t["band1"], lw=0, zorder=0)
+        ax1.annotate("no measurements", (n_old / 2 - 0.55, 0), xytext=(0, 6), textcoords="offset points",
+                     ha="center", va="bottom", fontsize=8, color=t["ink2"])
     for off, col, key in ((-wd / 2 - 0.02, t["blue"], "measured"), (wd / 2 + 0.02, t["orange"], "modelled")):
-        ax1.bar(x + off, g[key], width=wd, color=col, lw=0)
+        ax1.bar(x + off, ga[key].fillna(0), width=wd, color=col, lw=0)
+    for k, s_ in enumerate(ga.index):
+        if s_ in b.UNCERTAIN:
+            ax1.annotate("*", (k + wd / 2, ga.loc[s_, "modelled"]), xytext=(0, -9), textcoords="offset points",
+                         ha="center", fontsize=10, color=t["ink"])
     ax1.set_xticks(x)
-    ax1.set_xticklabels([b.short(s) for s in g.index], fontsize=8)
+    ax1.set_xticklabels([b.short(s) for s in ga.index], fontsize=7, rotation=90)
+    ax1.set_xlim(-0.6, len(ga) - 0.4)
     ax1.set_title("Each balance year", pad=10)
     legend(ax1, t, [Patch(color=t["blue"], label="Measured"), Patch(color=t["orange"], label="Modelled")],
            loc="lower left", ncol=2)
@@ -526,8 +537,9 @@ def build(out: Path):
         tile("Mean measured", mwe(g["measured"].mean()), f"{c.ref}, per year"),
         tile(f"Since {g.index[0][:4]}", mwe(cum_m, 1), f"measured; modelled {num(cum_mod, 1, sign=True)}"),
     ]
-    year_rows = [[s, num(r.measured, 2, sign=True), num(r.modelled, 2, sign=True)]
-                 for s, r in g.iloc[::-1].iterrows()]
+    ga = c.annual[c.annual["band"] == "glacier"].set_index("season")
+    year_rows = [[s + (" *" if s in b.UNCERTAIN else ""), num(r.measured, 2, sign=True), num(r.modelled, 2, sign=True)]
+                 for s, r in ga.iloc[::-1].iterrows()]
 
     repo = os.environ.get("GITHUB_REPOSITORY")
     src = f' · <a href="https://github.com/{html.escape(repo)}">source</a>' if repo else ""
@@ -627,6 +639,8 @@ def build(out: Path):
   glacier-wide values are area-weighted over the bands. The balance year runs from 1 October to
   30 September, and years are compared on the same day of the balance year. Weather data come
   from rp5.ru and are added every morning; values for the running season are provisional.
+  Measurements exist from 2015-2016; earlier years (from 2006-2007) are modelled only, with the band
+  areas of 2015-2016. 2007-2008 is left out: {html.escape(b.UNCERTAIN.get("2007-2008", ""))}.
   The snow line is the lowest elevation above which every band still has at least
   {b.SNOW_LINE_MIN * 1000:.0f} mm w.e. of snow.</p>
 

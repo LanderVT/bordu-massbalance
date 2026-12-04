@@ -9,6 +9,7 @@ Rules (as for meteodata.xlsx):
   * RRR is a 12 h sum, reported at 09:00 and 21:00 and sometimes repeated at 12:00 / 00:00;
     a value equal to the one of the 3 h block before is that repeat and becomes 0.
   * A 3 h block without data: T linearly interpolated, RRR 0.
+  * RRR above 50 mm (in 12 h) is an error code in the station's reports and becomes 0.
 Only times after the last row already in the file are added; existing rows never change.
 """
 import argparse
@@ -126,6 +127,13 @@ def build_series(obs):
     return series, warnings
 
 
+RRR_MAX = 50.0   # mm per 12 h; larger values are error codes (e.g. 986, 950, 599 in 2007-2013)
+
+
+def clean(obs):
+    return {k: (T, "" if (to_num(R) or 0) > RRR_MAX else R) for k, (T, R) in obs.items()}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--csv", help="rp5 CSV downloaded by hand instead of downloading")
@@ -148,7 +156,7 @@ def main():
         print("rp5 returned no observations for this balance year.")
         return
     print(f"rp5: {len(obs)} observations, {min(obs):%d.%m.%Y %H:%M} - {max(obs):%d.%m.%Y %H:%M}")
-    series, warnings = build_series(obs)
+    series, warnings = build_series(clean(obs))
     new = [(t, v) for t, v in sorted(series.items()) if t > last]
     if new and new[0][0] != nxt:
         sys.exit(f"Gap: the file ends at {last}, rp5 data start at {new[0][0]}.")
